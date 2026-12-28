@@ -1,0 +1,2129 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Для тебе</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #1c1f26 0%, #0e1015 65%, #07080b 100%);
+      font-family: 'Inter', sans-serif;
+      color: #f3f4f6;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Брутальна кнопка з металевим Shiny-бліком */
+    .brutal-btn {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg, #16181d, #0d0f13);
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.16),
+        inset 0 -2px 6px rgba(0, 0, 0, 0.7);
+      transition: transform 0.18s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .brutal-btn:hover {
+      border-color: rgba(255, 255, 255, 0.42);
+      box-shadow:
+        0 12px 36px rgba(0, 0, 0, 0.78),
+        0 0 22px rgba(255, 255, 255, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      transform: translateY(-1px) scale(1.02);
+    }
+
+    .brutal-btn:active {
+      transform: translateY(1px) scale(0.97);
+    }
+
+    .brutal-btn::before {
+      content: '';
+      position: absolute;
+      top: -40%;
+      left: -120%;
+      width: 70%;
+      height: 180%;
+      background: linear-gradient(
+        115deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.04) 30%,
+        rgba(255, 255, 255, 0.28) 50%,
+        rgba(255, 255, 255, 0.04) 70%,
+        transparent 100%
+      );
+      transform: skewX(-22deg);
+      animation: shinySweep 3.4s infinite ease-in-out;
+      pointer-events: none;
+    }
+
+    .shiny-text {
+      background: linear-gradient(
+        110deg,
+        #9ca3af 15%,
+        #ffffff 45%,
+        #d1d5db 55%,
+        #6b7280 85%
+      );
+      background-size: 220% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: textShimmer 3.4s linear infinite;
+    }
+
+    @keyframes shinySweep {
+      0% { left: -120%; }
+      55% { left: 160%; }
+      100% { left: 160%; }
+    }
+
+    @keyframes textShimmer {
+      0% { background-position: 200% center; }
+      100% { background-position: -200% center; }
+    }
+  </style>
+</head>
+<body class="relative w-full h-full">
+
+  <!-- Основний Canvas -->
+  <canvas id="scene"></canvas>
+
+  <!-- Початковий екран з однією кнопкою строго по центру -->
+  <div id="introOverlay" class="fixed inset-0 z-20 flex items-center justify-center transition-opacity duration-700">
+    <button
+      id="openBtn"
+      type="button"
+      class="brutal-btn rounded-xl px-7 py-3.5 sm:px-8 sm:py-4 cursor-pointer focus:outline-none"
+    >
+      <span class="shiny-text text-sm sm:text-base font-extrabold tracking-[0.28em] uppercase">
+        нажми
+      </span>
+    </button>
+  </div>
+
+  <!-- Фінальне меню після випаровування тексту "Я ЛЮБЛЮ ТЕБЕ" -->
+  <div id="outroOverlay" class="fixed inset-0 z-20 flex flex-col items-center justify-center gap-6 opacity-0 pointer-events-none transition-opacity duration-1000 px-4">
+    <div class="text-center">
+      <p class="shiny-text text-xl sm:text-3xl font-extrabold tracking-wide drop-shadow-[0_4px_20px_rgba(184,29,56,0.45)]">
+        Вітаю від щирого серця :)
+      </p>
+    </div>
+    <button
+      id="replayBtn"
+      type="button"
+      class="brutal-btn rounded-xl px-7 py-3.5 sm:px-8 sm:py-4 cursor-pointer focus:outline-none"
+    >
+      <span class="shiny-text text-xs sm:text-sm font-extrabold tracking-[0.2em] uppercase">
+        переглянути шедевр знову
+      </span>
+    </button>
+  </div>
+
+  <script>
+    // ============================================================
+    // 1. ІНІЦІАЛІЗАЦІЯ DOM ТА ЗМІННИХ СЦЕНИ
+    // ============================================================
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+    const introOverlay = document.getElementById('introOverlay');
+    const openBtn = document.getElementById('openBtn');
+    const outroOverlay = document.getElementById('outroOverlay');
+    const replayBtn = document.getElementById('replayBtn');
+
+    let dpr = 1;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    const state = {
+      phase: 'intro',
+      elapsed: 0
+    };
+
+    const STEM_WORDS = ['зая', 'зайка', 'зайченя', 'люблю тебе', 'кохаю'];
+    const ROSE_WORDS = ['умнічка', 'молодчинка', 'моя дівчинка'];
+
+    const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+    const mix = (a, b, t) => a + (b - a) * t;
+    const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t), 3);
+    const easeInOutCubic = (t) => {
+      const x = clamp(t);
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    };
+
+    let snowflakes = [];
+    let windGusts = [];
+    let nextWindTimer = 4.5 + Math.random() * 4;
+    let nextSideBurstTimer = 1.4 + Math.random() * 2.2;
+    let dirtParticles = [];
+    let meltDrops = [];
+    let waterPuddle = { level: 0, ripples: [] };
+    let activeHeatZone = { active: false, x: 0, y: 0, r: 95 };
+    let fireworks = [];
+    let fireworkParticles = [];
+    let nextFireworkTimer = 0.6;
+    let fireworksLaunched = 0;
+    let bigFireworkLaunched = false;
+    let bigFirework = null;
+    let blastShockwave = { active: false, x: 0, y: 0, r: 0, alpha: 0 };
+    let smallShockwaves = [];
+    let loveSnowCaps = [];
+    let loveDissolveParticles = [];
+    let loveDissolveTriggered = false;
+    let btnSnowParticles = [];
+    let btnSnowSliding = [];
+    let btnSnowBins = [];
+    let btnRectCache = null;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = width + 'px';
+      canvas.style.height = height + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (snowflakes.length === 0) initSnow();
+    }
+
+    window.addEventListener('resize', resize);
+    openBtn.addEventListener('click', startBloomAnimation);
+    replayBtn.addEventListener('click', startBloomAnimation);
+
+    function updateBtnRect() {
+      if (state.phase === 'intro') {
+        btnRectCache = openBtn.getBoundingClientRect();
+      } else if (state.phase === 'outro_menu') {
+        btnRectCache = replayBtn.getBoundingClientRect();
+      } else {
+        btnRectCache = null;
+      }
+    }
+
+    function updateAndDrawBtnSnow(dt) {
+      if (state.phase === 'intro' || state.phase === 'outro_menu') {
+        updateBtnRect();
+        const rect = btnRectCache;
+        if (rect) {
+          // Якщо вітер проходить недалеко від кнопки — зриваємо частину снігу по інерції
+          for (let g = 0; g < windGusts.length; g++) {
+            const gust = windGusts[g];
+            const distY = Math.abs(gust.y - (rect.top + rect.height * 0.5));
+            const distX = Math.abs(gust.x - (rect.left + rect.width * 0.5));
+            if (distY < gust.bandH + 70 && distX < 310) {
+              for (let i = btnSnowParticles.length - 1; i >= 0; i--) {
+                const s = btnSnowParticles[i];
+                if (Math.random() < dt * 7.5) {
+                  btnSnowParticles.splice(i, 1);
+                  if (btnSnowBins[s.bin] > 0) btnSnowBins[s.bin]--;
+                  btnSnowSliding.push({
+                    x: s.x,
+                    y: s.y,
+                    vx: gust.dir * (160 + Math.random() * 210),
+                    vy: -25 - Math.random() * 65,
+                    r: s.r,
+                    alpha: s.alpha,
+                    falling: true,
+                    drag: 1.8
+                  });
+                }
+              }
+            }
+          }
+
+          // Малюємо прилиплий сніг на верхній грані кнопки
+          for (let i = btnSnowParticles.length - 1; i >= 0; i--) {
+            const s = btnSnowParticles[i];
+            ctx.save();
+            ctx.globalAlpha = s.alpha;
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+
+      // Оновлюємо та малюємо сніг, який сповзає або розлетівся від вітру / натискання
+      const rect = btnRectCache;
+      for (let i = btnSnowSliding.length - 1; i >= 0; i--) {
+        const s = btnSnowSliding[i];
+        if (!s.falling && rect) {
+          s.y += s.vy * dt;
+          s.x += s.vx * dt;
+          s.vy += 32 * dt;
+          if (s.y >= rect.bottom - 2 || s.x < rect.left - 2 || s.x > rect.right + 2) {
+            s.falling = true;
+            s.vy = 55 + Math.random() * 45;
+          }
+        } else {
+          const d = Math.exp(-(s.drag || 1.2) * dt);
+          s.vx *= d;
+          s.vy = s.vy * d + 240 * dt;
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.alpha -= dt * 0.55;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, s.alpha);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        if (s.y > height + 24 || s.x < -24 || s.x > width + 24 || s.alpha <= 0) {
+          btnSnowSliding.splice(i, 1);
+        }
+      }
+    }
+    // ============================================================
+    // 2. ХУРТЕЛИЦЯ (195 СНІЖИНОК), ВИЛІТ З БОКІВ ТА ПОРИВ ВІТРУ
+    // ============================================================
+    function initSnow() {
+      snowflakes = [];
+      for (let i = 0; i < 195; i++) {
+        const depth = 0.4 + Math.random() * 0.9; // глибина для реалістичного паралаксу
+        snowflakes.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: (0.9 + Math.random() * 2.1) * depth,
+          vx: (-8 + Math.random() * 16) * depth,
+          vy: (28 + Math.random() * 34) * depth,
+          dvx: 0, // поточна інерційна швидкість від вітру / вильоту з боків
+          dvy: 0,
+          depth,
+          alpha: 0.22 + Math.random() * 0.62,
+          wobble: Math.random() * Math.PI * 2,
+          wobbleSpeed: 0.7 + Math.random() * 1.4,
+          isBurst: false
+        });
+      }
+    }
+
+    function spawnSideSnowBurst() {
+      const fromRight = Math.random() > 0.5;
+      const startY = height * (0.04 + Math.random() * 0.34);
+      const count = 4 + Math.floor(Math.random() * 5);
+
+      for (let i = 0; i < count; i++) {
+        const depth = 0.55 + Math.random() * 0.75;
+        const speedX = (150 + Math.random() * 170) * (fromRight ? -1 : 1);
+        const speedY = 45 + Math.random() * 95;
+        snowflakes.push({
+          x: fromRight ? width + 6 + Math.random() * 18 : -6 - Math.random() * 18,
+          y: startY + (Math.random() - 0.5) * 48,
+          r: (1.1 + Math.random() * 2.0) * depth,
+          vx: (-8 + Math.random() * 16) * depth,
+          vy: (28 + Math.random() * 34) * depth,
+          dvx: speedX,
+          dvy: speedY,
+          depth,
+          alpha: 0.38 + Math.random() * 0.52,
+          wobble: Math.random() * Math.PI * 2,
+          wobbleSpeed: 0.8 + Math.random() * 1.5,
+          isBurst: true
+        });
+      }
+    }
+
+    function spawnWindGust() {
+      const bandY = height * (0.14 + Math.random() * 0.66);
+      const fromLeft = Math.random() > 0.35;
+      windGusts.push({
+        x: fromLeft ? -260 : width + 260,
+        y: bandY,
+        dir: fromLeft ? 1 : -1,
+        speed: 620 + Math.random() * 240,
+        bandH: 130 + Math.random() * 65,
+        life: 0,
+        maxLife: 1.9 + Math.random() * 0.7
+      });
+    }
+
+    function updateAndDrawSnow(dt) {
+      nextWindTimer -= dt;
+      if (nextWindTimer <= 0) {
+        spawnWindGust();
+        nextWindTimer = 7 + Math.random() * 6;
+      }
+
+      nextSideBurstTimer -= dt;
+      if (nextSideBurstTimer <= 0) {
+        spawnSideSnowBurst();
+        nextSideBurstTimer = 1.8 + Math.random() * 2.6;
+      }
+
+      // Малюємо хвилясті лінії поривів вітру
+      for (let g = windGusts.length - 1; g >= 0; g--) {
+        const gust = windGusts[g];
+        gust.life += dt;
+        gust.x += gust.dir * gust.speed * dt;
+        const fade = Math.sin(clamp(gust.life / gust.maxLife) * Math.PI);
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(215, 228, 248, ${0.24 * fade})`;
+        ctx.lineWidth = 1.6;
+        for (let k = -2; k <= 2; k++) {
+          const ly = gust.y + k * 24;
+          const len = 135 + Math.abs(k) * 28;
+          ctx.beginPath();
+          for (let s = 0; s <= 12; s++) {
+            const px = gust.x - gust.dir * (s / 12) * len;
+            const py = ly + Math.sin(s * 0.7 + gust.life * 10 + k) * 7.5;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        if (gust.life >= gust.maxLife) windGusts.splice(g, 1);
+      }
+
+      // Оновлюємо та малюємо сніжинки з урахуванням інерції та опору повітря
+      for (let i = snowflakes.length - 1; i >= 0; i--) {
+        const f = snowflakes[i];
+        f.wobble += f.wobbleSpeed * dt;
+        let gustForceX = 0;
+        let gustForceY = 0;
+
+        for (let g = 0; g < windGusts.length; g++) {
+          const gust = windGusts[g];
+          const dx = Math.abs(f.x - gust.x);
+          const dy = Math.abs(f.y - gust.y);
+          if (dx < 290 && dy < gust.bandH) {
+            const strength = (1 - dx / 290) * (1 - dy / gust.bandH);
+            // Легші/дальніші сніжинки сильніше розганяються вітром
+            const lightness = 1.35 - f.depth * 0.35;
+            gustForceX += gust.dir * 520 * strength * lightness;
+            gustForceY += Math.sin(f.wobble * 3.2) * 85 * strength * lightness;
+          }
+        }
+
+        // Якщо щойно стався великий вибух — сніжинки плавно розлітаються в різні сторони
+        if (blastShockwave.active) {
+          const dx = f.x - blastShockwave.x;
+          const dy = f.y - blastShockwave.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist < blastShockwave.r + 90) {
+            const push = (1 - dist / (blastShockwave.r + 90)) * 320;
+            gustForceX += (dx / dist) * push;
+            gustForceY += (dy / dist) * push;
+          }
+        }
+
+        // Якщо вибухнув малий феєрверк — сніжинки поруч теж отримують м'який поштовх
+        for (let sw = 0; sw < smallShockwaves.length; sw++) {
+          const s = smallShockwaves[sw];
+          const dx = f.x - s.x;
+          const dy = f.y - s.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist < s.r + 45) {
+            const push = (1 - dist / (s.r + 45)) * 185 * s.alpha;
+            gustForceX += (dx / dist) * push;
+            gustForceY += (dy / dist) * push;
+          }
+        }
+
+        // Плавний набір і затухання швидкості (інерція)
+        const drag = Math.exp(-(f.isBurst ? 1.5 : 2.8) * dt);
+        f.dvx = f.dvx * drag + gustForceX * dt;
+        f.dvy = f.dvy * drag + gustForceY * dt;
+
+        f.x += (f.vx + Math.sin(f.wobble) * 14 * f.depth + f.dvx) * dt;
+        f.y += (f.vy + f.dvy) * dt;
+
+        // Прилипання снігу до верхньої грані активної кнопки ("нажми" або "переглянути шедевр знову")
+        if ((state.phase === 'intro' || state.phase === 'outro_menu') && btnRectCache) {
+          const r = btnRectCache;
+          const binCount = 16;
+          if (btnSnowBins.length !== binCount) btnSnowBins = new Array(binCount).fill(0);
+
+          const hitX = f.x >= r.left + 6 && f.x <= r.right - 6;
+          const hitY = f.y >= r.top - 10 && f.y <= r.top + 8;
+          if (hitX && hitY && Math.random() < 0.8) {
+            const bin = Math.max(0, Math.min(binCount - 1, Math.floor(((f.x - r.left) / r.width) * binCount)));
+            const pile = btnSnowBins[bin];
+            if (pile < 8 && btnSnowParticles.length < 180) {
+              btnSnowBins[bin] = pile + 1;
+              btnSnowParticles.push({
+                x: f.x,
+                y: r.top + 1.5 - pile * 1.15 + (Math.random() - 0.5) * 1.2,
+                r: Math.max(1.5, f.r * 1.15),
+                alpha: 0.88 + Math.random() * 0.12,
+                bin
+              });
+            } else {
+              const slideIdx = btnSnowParticles.findIndex((p) => p.bin === bin);
+              if (slideIdx !== -1) {
+                const moved = btnSnowParticles.splice(slideIdx, 1)[0];
+                if (btnSnowBins[bin] > 0) btnSnowBins[bin]--;
+                const dir = moved.x < r.left + r.width * 0.5 ? -1 : 1;
+                btnSnowSliding.push({
+                  x: moved.x,
+                  y: moved.y,
+                  vx: dir * (14 + Math.random() * 26),
+                  vy: 20 + Math.random() * 26,
+                  r: moved.r * 1.1,
+                  alpha: moved.alpha,
+                  falling: false,
+                  drag: 0.6
+                });
+              }
+            }
+            f.y = -10;
+            f.x = Math.random() * width;
+            continue;
+          }
+        }
+
+        // Накопичення снігу на верхній грані літер "Я ЛЮБЛЮ ТЕБЕ"
+        if (state.phase === 'love_text_finale' && state.elapsed < 6.8 && loveSnowCaps.length < 180) {
+          const fontSize = Math.max(28, Math.min(54, width * 0.088));
+          const textW = Math.min(width * 0.88, fontSize * 7.4);
+          const textLeft = width * 0.5 - textW * 0.5;
+          const textRight = width * 0.5 + textW * 0.5;
+          const textTop = height * 0.5 - fontSize * 0.4;
+          if (f.x >= textLeft && f.x <= textRight && Math.abs(f.y - textTop) < 8 && Math.random() < 0.35) {
+            loveSnowCaps.push({
+              x: f.x,
+              y: textTop + (Math.random() - 0.5) * 3,
+              r: 1.8 + Math.random() * 2.4,
+              alpha: 0.9
+            });
+            f.y = -10;
+            f.x = Math.random() * width;
+            continue;
+          }
+        }
+
+        // Якщо сніжинка потрапляє в гарячу зону навколо палаючого серця — вона тане у краплю
+        if (activeHeatZone.active) {
+          const dist = Math.hypot(f.x - activeHeatZone.x, f.y - activeHeatZone.y);
+          if (dist < activeHeatZone.r && Math.random() < dt * 10) {
+            meltDrops.push({
+              x: f.x,
+              y: f.y,
+              vy: 90 + Math.random() * 60,
+              r: 1.5 + Math.random() * 1.4,
+              alpha: 0.75
+            });
+            f.y = -10;
+            f.x = Math.random() * width;
+            continue;
+          }
+        }
+
+        if (f.y > height + 12) {
+          if (f.isBurst && snowflakes.length > 195) {
+            snowflakes.splice(i, 1);
+            continue;
+          }
+          f.y = -10;
+          f.x = Math.random() * width;
+          f.isBurst = false;
+        }
+        if (f.x > width + 40) {
+          if (f.isBurst && snowflakes.length > 195) {
+            snowflakes.splice(i, 1);
+            continue;
+          }
+          f.x = -12;
+        }
+        if (f.x < -40) {
+          if (f.isBurst && snowflakes.length > 195) {
+            snowflakes.splice(i, 1);
+            continue;
+          }
+          f.x = width + 12;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = f.alpha;
+        ctx.fillStyle = '#e5edf7';
+        if (Math.abs(f.dvx) > 55) {
+          ctx.strokeStyle = `rgba(229, 237, 247, ${Math.min(0.65, Math.abs(f.dvx) / 360)})`;
+          ctx.lineWidth = Math.max(0.9, f.r * 0.65);
+          ctx.beginPath();
+          ctx.moveTo(f.x, f.y);
+          ctx.lineTo(f.x - f.dvx * 0.065, f.y - f.dvy * 0.045 - 1.5);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // ============================================================
+    // 3. ГЕОМЕТРІЯ СТЕБЛА, ЛИСТКІВ ТА БОРДОВОЇ ТРОЯНДИ
+    // ============================================================
+    function getStemPoint(t, straighten = 0) {
+      const startX = width * 0.5;
+      const startY = height + 6;
+      const endY = height * 0.44;
+      const curveMax = mix(Math.min(width * 0.095, 52), 4, straighten);
+      const bend = t > 0.35 ? Math.pow((t - 0.35) / 0.65, 1.8) * curveMax : 0;
+      return {
+        x: startX + bend,
+        y: mix(startY, endY, t)
+      };
+    }
+
+    function getLeafAnchor(side, straighten = 0) {
+      const t = side === 'right' ? 0.30 : 0.46;
+      const base = getStemPoint(t, straighten);
+      const angle = side === 'right' ? -0.34 : Math.PI + 0.34;
+      const len = Math.min(width * 0.24, 118);
+      return {
+        baseX: base.x,
+        baseY: base.y,
+        tipX: base.x + Math.cos(angle) * len,
+        tipY: base.y + Math.sin(angle) * len,
+        midX: base.x + Math.cos(angle) * (len * 0.58),
+        midY: base.y + Math.sin(angle) * (len * 0.58) - 10,
+        angle,
+        len
+      };
+    }
+
+    function drawWordLeaf(side, growth, straighten = 0, alpha = 1) {
+      if (growth <= 0.01) return;
+      const leaf = getLeafAnchor(side, straighten);
+      const dir = side === 'right' ? 1 : -1;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(leaf.baseX, leaf.baseY);
+      ctx.rotate(side === 'right' ? -0.32 : 0.32);
+
+      const curLen = leaf.len * easeOutCubic(growth);
+      const curWid = 26 * easeOutCubic(growth);
+
+      // Маска для поступового виростання листка зі стебла
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(dir * curLen * 0.45, -curWid * 1.15, dir * curLen, -curWid * 0.1);
+      ctx.quadraticCurveTo(dir * curLen * 0.45, curWid * 0.95, 0, 0);
+      ctx.closePath();
+
+      const grad = ctx.createLinearGradient(0, 0, dir * curLen, 0);
+      grad.addColorStop(0, 'rgba(28, 86, 46, 0.85)');
+      grad.addColorStop(1, 'rgba(54, 132, 74, 0.68)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Обрізаємо текст по формі листка, щоб слова не вилазили за його межі
+      ctx.clip();
+
+      ctx.font = '600 10.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(156, 232, 172, 0.95)';
+
+      const rows = [-10, 0, 10];
+      rows.forEach((ry, ri) => {
+        const lineText = `${STEM_WORDS[ri % STEM_WORDS.length]} · ${STEM_WORDS[(ri + 2) % STEM_WORDS.length]}`;
+        ctx.fillText(lineText, dir * leaf.len * 0.5, ry);
+      });
+
+      ctx.restore();
+    }
+
+    function drawWordStem(growthProgress, leafRightP, leafLeftP, straighten = 0, alpha = 1) {
+      const p = clamp(growthProgress);
+      if (p <= 0) return;
+
+      // Підкладка стебла з об'ємним градієнтом для глибини
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const steps = 42;
+      const drawStemPath = () => {
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const t = (i / steps) * p;
+          const pt = getStemPoint(t, straighten);
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+      };
+
+      // Темна зовнішня об'ємна основа
+      drawStemPath();
+      ctx.strokeStyle = 'rgba(14, 46, 24, 0.88)';
+      ctx.lineWidth = 34;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Основне зелене тіло
+      drawStemPath();
+      ctx.strokeStyle = 'rgba(28, 86, 46, 0.85)';
+      ctx.lineWidth = 28;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Легка світла центральна жилка
+      drawStemPath();
+      ctx.strokeStyle = 'rgba(110, 195, 130, 0.28)';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Акуратні трояндові шипи вздовж стебла
+      const thornTs = [0.20, 0.36, 0.56, 0.72, 0.86];
+      thornTs.forEach((tt, idx) => {
+        if (tt > p) return;
+        const pt = getStemPoint(tt, straighten);
+        const side = idx % 2 === 0 ? 1 : -1;
+        ctx.save();
+        ctx.translate(pt.x + side * 14, pt.y);
+        ctx.fillStyle = 'rgba(42, 102, 56, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(0, -4);
+        ctx.quadraticCurveTo(side * 10, -2, side * 12, 3);
+        ctx.quadraticCurveTo(side * 5, 3, 0, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Вертикальні слова знизу доверху у 2 охайні читабельні колонки без накладання
+      ctx.font = '600 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+      ctx.shadowBlur = 3;
+
+      const cols = [-7, 7];
+      const maxT = p;
+      cols.forEach((offsetX, ci) => {
+        for (let i = 0; i < 8; i++) {
+          const t = i * 0.13 + ci * 0.065 + 0.04;
+          if (t > maxT) break;
+          const pt = getStemPoint(t, straighten);
+          const ptNext = getStemPoint(Math.min(1, t + 0.03), straighten);
+          const angle = Math.atan2(ptNext.y - pt.y, ptNext.x - pt.x);
+          const word = STEM_WORDS[(i + ci * 2) % STEM_WORDS.length];
+          const g = Math.round(165 + t * 55);
+
+          ctx.save();
+          ctx.translate(pt.x + offsetX, pt.y);
+          ctx.rotate(angle);
+          ctx.fillStyle = `rgb(112, ${g}, 130)`;
+          ctx.fillText(word, 0, 0);
+          ctx.restore();
+        }
+      });
+
+      ctx.restore();
+
+      // Обидва листки поступово виростають зі стебла
+      drawWordLeaf('right', leafRightP, straighten, alpha);
+      drawWordLeaf('left', leafLeftP, straighten, alpha);
+    }
+
+    function drawBurgundyRoseHead(bloomProgress, timeSec, straighten = 0, alpha = 1) {
+      const p = clamp(bloomProgress);
+      if (p <= 0) return;
+      const top = getStemPoint(1, straighten);
+      const tilt = mix(0.28, 0.02, straighten);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(top.x, top.y);
+      ctx.rotate(tilt);
+
+      // Зелені чашолистки
+      const sepalP = clamp(p * 2.2);
+      ctx.save();
+      ctx.scale(sepalP, sepalP);
+      ctx.fillStyle = 'rgba(42, 118, 58, 0.92)';
+      [-1, 0, 1].forEach((s) => {
+        ctx.beginPath();
+        ctx.moveTo(0, 6);
+        ctx.quadraticCurveTo(s * 28, 12, s * 44, -8);
+        ctx.quadraticCurveTo(s * 20, -4, 0, 6);
+        ctx.fill();
+      });
+      ctx.restore();
+
+      // М'яке бордове сяйво
+      const glow = ctx.createRadialGradient(0, -44, 10, 0, -44, 112 * p);
+      glow.addColorStop(0, 'rgba(184, 29, 56, 0.36)');
+      glow.addColorStop(1, 'rgba(184, 29, 56, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -44, 112 * p, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Кільця переливчастих бордових слів
+      const rings = [
+        { y: -14, rx: 38, ry: 14, count: 5 },
+        { y: -30, rx: 56, ry: 19, count: 7 },
+        { y: -48, rx: 68, ry: 22, count: 8 },
+        { y: -66, rx: 62, ry: 21, count: 7 },
+        { y: -82, rx: 48, ry: 17, count: 6 },
+        { y: -94, rx: 32, ry: 12, count: 4 }
+      ];
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 11.5px "Inter", sans-serif';
+
+      rings.forEach((ring, ri) => {
+        const ringP = clamp((p * 1.15) - ri * 0.11);
+        if (ringP <= 0) return;
+        for (let i = 0; i < ring.count; i++) {
+          const frac = i / ring.count;
+          const ang = frac * Math.PI * 2 + ri * 0.35;
+          const px = Math.cos(ang) * ring.rx * ringP;
+          const py = ring.y + Math.sin(ang) * ring.ry * ringP;
+          const shimmer = 0.5 + 0.5 * Math.sin(timeSec * 3.1 + ri * 0.9 + i * 0.8);
+          const r = Math.round(145 + shimmer * 95);
+          const g = Math.round(18 + shimmer * 28);
+          const b = Math.round(38 + shimmer * 42);
+          const word = ROSE_WORDS[(i + ri) % ROSE_WORDS.length];
+
+          ctx.save();
+          ctx.globalAlpha = alpha * ringP;
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+          ctx.shadowBlur = 4;
+          ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+          ctx.fillText(word, px, py);
+          ctx.restore();
+        }
+      });
+
+      ctx.restore();
+    }
+
+    function withFlowerSway(angle, fn) {
+      const pivotX = width * 0.5;
+      const pivotY = height + 10;
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(angle);
+      ctx.translate(-pivotX, -pivotY);
+      fn();
+      ctx.restore();
+    }
+
+    function getRoseCenter(straighten = 0) {
+      const top = getStemPoint(1, straighten);
+      const tilt = mix(0.28, 0.02, straighten);
+      return {
+        x: top.x + Math.sin(tilt) * 44,
+        y: top.y - Math.cos(tilt) * 44
+      };
+    }
+
+    // ============================================================
+    // 4. ЗІРКА, ПРОМЕНІ ТА СТИЛІЗОВАНА МОРКВА
+    // ============================================================
+    function drawStarAndRays(rayProgress, starAlpha, targetX, targetY, flash = 0) {
+      const sx = width * 0.84;
+      const sy = height * 0.14;
+
+      if (flash > 0.01) {
+        ctx.save();
+        const fg = ctx.createRadialGradient(sx, sy, 2, sx, sy, 90 * flash);
+        fg.addColorStop(0, `rgba(255, 236, 128, ${0.75 * flash})`);
+        fg.addColorStop(1, 'rgba(255, 220, 80, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 90 * flash, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (rayProgress > 0.01) {
+        const offsets = [-14, 0, 14];
+        offsets.forEach((off) => {
+          const ex = mix(sx, targetX + off, rayProgress);
+          const ey = mix(sy, targetY + Math.abs(off) * 0.35, rayProgress);
+          const grad = ctx.createLinearGradient(sx, sy, ex, ey);
+          grad.addColorStop(0, `rgba(255, 232, 120, ${0.85 * starAlpha})`);
+          grad.addColorStop(1, `rgba(255, 232, 120, ${0.15 * starAlpha})`);
+          ctx.save();
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = off === 0 ? 3.2 : 2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+
+      if (starAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = starAlpha;
+        ctx.translate(sx, sy);
+        ctx.fillStyle = '#fde047';
+        ctx.shadowColor = 'rgba(253, 224, 71, 0.85)';
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const rad = i % 2 === 0 ? 14 : 5;
+          const a = (i * Math.PI) / 4;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawStylizedCarrot(x, y, rotation = Math.PI / 2, scale = 1, biteProgress = 0, alpha = 1) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.scale(scale, scale);
+
+      // Маска для поступового «відкушування» моркви справа наліво
+      if (biteProgress > 0) {
+        const keepTop = -22 + clamp(biteProgress) * 44;
+        ctx.beginPath();
+        ctx.rect(-26, keepTop, 52, 60);
+        ctx.clip();
+      }
+
+      // Неяскравий зелений хвостик
+      ctx.strokeStyle = 'rgba(84, 126, 78, 0.88)';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      [-6, 0, 6].forEach((ox) => {
+        ctx.beginPath();
+        ctx.moveTo(0, -18);
+        ctx.quadraticCurveTo(ox * 1.1, -28, ox * 1.6, -34);
+        ctx.stroke();
+      });
+
+      // Тіло моркви у приглушеному стилі
+      const bodyGrad = ctx.createLinearGradient(-8, -18, 8, 22);
+      bodyGrad.addColorStop(0, '#c86b36');
+      bodyGrad.addColorStop(0.55, '#b85a2c');
+      bodyGrad.addColorStop(1, '#8c3f1d');
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.moveTo(-8, -16);
+      ctx.quadraticCurveTo(0, -21, 8, -16);
+      ctx.quadraticCurveTo(7, 4, 0, 22);
+      ctx.quadraticCurveTo(-7, 4, -8, -16);
+      ctx.closePath();
+      ctx.fill();
+
+      // Легкі штрихи-риски
+      ctx.strokeStyle = 'rgba(84, 34, 14, 0.4)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-4, -8); ctx.lineTo(2, -8);
+      ctx.moveTo(-3, 0); ctx.lineTo(4, 0);
+      ctx.moveTo(-2, 8); ctx.lineTo(2, 8);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // ============================================================
+    // 5. НОРИ, ЗЕМЛЯ ТА ЗАЙЦІ
+    // ============================================================
+    function getBurrowPos(side = 'right') {
+      return {
+        x: width * 0.5 + (side === 'right' ? 68 : -68),
+        y: height - 10
+      };
+    }
+
+    function spawnDirtBurst(x, y, count = 10) {
+      for (let i = 0; i < count; i++) {
+        const ang = -Math.PI * (0.18 + Math.random() * 0.64);
+        const speed = 45 + Math.random() * 105;
+        dirtParticles.push({
+          x: x + (Math.random() - 0.5) * 20,
+          y: y - 4,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          r: 2 + Math.random() * 2.8,
+          life: 0,
+          maxLife: 0.55 + Math.random() * 0.4
+        });
+      }
+    }
+
+    function updateAndDrawDirt(dt) {
+      for (let i = dirtParticles.length - 1; i >= 0; i--) {
+        const p = dirtParticles[i];
+        p.life += dt;
+        p.vy += 260 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        const a = Math.max(0, 1 - p.life / p.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#5c4636';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        if (p.life >= p.maxLife) dirtParticles.splice(i, 1);
+      }
+    }
+
+    function drawDirtMound(x, y, growth, alpha = 1) {
+      if (growth <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const w = 34 * easeOutCubic(growth);
+      const h = 14 * easeOutCubic(growth);
+      ctx.fillStyle = '#4a382c';
+      ctx.beginPath();
+      ctx.moveTo(x - w, y + 6);
+      ctx.quadraticCurveTo(x, y - h * 1.4, x + w, y + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBunny(x, y, opts = {}) {
+      const {
+        facing = -1, // -1 вліво, 1 вправо
+        scale = 1,
+        headTilt = 0,
+        sniff = 0,
+        blink = false,
+        starEyes = false,
+        heartEyes = false,
+        earWiggle = 0,
+        wave = 0,
+        holdPaws = false,
+        crouch = 0,
+        tailWag = 0,
+        palette = 'brown',
+        alpha = 1
+      } = opts;
+
+      const fur = palette === 'white' ? '#f3f1ed' : '#cfc2b2';
+      const belly = palette === 'white' ? '#ffffff' : '#ede6dc';
+      const outline = palette === 'white' ? '#5e5852' : '#4a3b32';
+      const earInner = palette === 'white' ? '#f5c7d0' : '#ebc0c8';
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y + crouch * 5);
+      ctx.scale(facing * scale, scale * (1 - crouch * 0.14));
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.4;
+      ctx.lineJoin = 'round';
+
+      // Хвостик
+      ctx.fillStyle = belly;
+      ctx.beginPath();
+      ctx.ellipse(-18, -8 + Math.sin(tailWag) * 2.5, 6.5, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Тіло
+      ctx.fillStyle = fur;
+      ctx.beginPath();
+      ctx.moveTo(-16, -2);
+      ctx.quadraticCurveTo(-18, -26, 0, -28);
+      ctx.quadraticCurveTo(15, -24, 14, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Животик
+      ctx.fillStyle = belly;
+      ctx.beginPath();
+      ctx.ellipse(5, -12, 8.5, 11, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Передні лапки
+      ctx.fillStyle = fur;
+      if (wave > 0) {
+        ctx.save();
+        ctx.translate(10, -18);
+        ctx.rotate(-0.9 + Math.sin(wave * 10) * 0.35);
+        ctx.beginPath();
+        ctx.ellipse(6, 0, 7, 3.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (holdPaws) {
+        ctx.beginPath();
+        ctx.ellipse(15, -14, 7, 3.8, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(9, -3, 6.2, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Голова
+      ctx.save();
+      ctx.translate(3, -30);
+      ctx.rotate(headTilt);
+
+      // Вушка
+      [-5, 5].forEach((ex, idx) => {
+        ctx.save();
+        ctx.translate(ex, -10);
+        ctx.rotate((idx === 0 ? -0.14 : 0.12) + Math.sin(earWiggle + idx) * 0.08);
+        ctx.fillStyle = fur;
+        ctx.beginPath();
+        ctx.ellipse(0, -12, 4.8, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = earInner;
+        ctx.beginPath();
+        ctx.ellipse(0, -11, 2.3, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Мордочка
+      ctx.fillStyle = fur;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 14.5, 12.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Світла плямка біля носика
+      ctx.fillStyle = belly;
+      ctx.beginPath();
+      ctx.ellipse(9, 3, 6, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Рум'янець
+      ctx.fillStyle = 'rgba(235, 148, 162, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(2, 4, 4.2, 2.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Носик
+      ctx.fillStyle = '#e598a6';
+      ctx.beginPath();
+      ctx.arc(13.5, 1 + Math.sin(sniff) * 0.8, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Вуса
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(10, 3); ctx.lineTo(18, 1.5);
+      ctx.moveTo(10, 4.5); ctx.lineTo(18, 5);
+      ctx.stroke();
+
+      // Очі
+      if (heartEyes) {
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('❤', 2, 1);
+      } else if (starEyes) {
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('★', 2, 1);
+      } else if (blink) {
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(3, -3); ctx.lineTo(9, -3);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#1f1a17';
+        ctx.beginPath();
+        ctx.arc(6.5, -3, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(7.3, -3.8, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // ============================================================
+    // 6. СЕРЦЕ, ВОГОНЬ ПО КОНТУРУ, ТЕКСТ, ВОДА ТА САЛЮТИ
+    // ============================================================
+    function drawHeartShape(x, y, size, fillAlpha, strokeAlpha, fireIntensity = 0, timeSec = 0) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      if (fireIntensity > 0.01) {
+        const glow = ctx.createRadialGradient(0, -size * 0.2, 8, 0, -size * 0.2, size * 2.5 * fireIntensity);
+        glow.addColorStop(0, `rgba(255, 160, 50, ${0.42 * fireIntensity})`);
+        glow.addColorStop(0.5, `rgba(239, 68, 68, ${0.18 * fireIntensity})`);
+        glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, -size * 0.2, size * 2.5 * fireIntensity, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const drawPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(0, size * 0.35);
+        ctx.bezierCurveTo(-size * 1.15, -size * 0.35, -size * 0.95, -size * 1.25, 0, -size * 0.55);
+        ctx.bezierCurveTo(size * 0.95, -size * 1.25, size * 1.15, -size * 0.35, 0, size * 0.35);
+        ctx.closePath();
+      };
+
+      if (fillAlpha > 0) {
+        drawPath();
+        const grad = ctx.createLinearGradient(0, -size, 0, size * 0.4);
+        grad.addColorStop(0, `rgba(239, 68, 68, ${fillAlpha})`);
+        grad.addColorStop(1, `rgba(136, 19, 55, ${fillAlpha})`);
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+
+      if (strokeAlpha > 0) {
+        drawPath();
+        ctx.strokeStyle = `rgba(255, 210, 220, ${strokeAlpha})`;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      }
+
+      // Анімоване полум'я по всьому контуру серця
+      if (fireIntensity > 0.01) {
+        const contourCount = 26;
+        for (let i = 0; i < contourCount; i++) {
+          const t = (i / contourCount) * Math.PI * 2;
+          const hx = 16 * Math.pow(Math.sin(t), 3) * (size / 14.5);
+          const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * (size / 14.5) - size * 0.34;
+          const phase = timeSec * (6.2 + (i % 5) * 0.55) + i * 1.1;
+          const wobble = Math.sin(phase) * (3.5 + (i % 3));
+          const fh = size * (0.28 + 0.24 * Math.abs(Math.sin(phase * 1.2))) * fireIntensity;
+          const fw = size * (0.14 + 0.05 * Math.sin(phase));
+
+          const fGrad = ctx.createLinearGradient(hx, hy, hx + wobble * 0.6, hy - fh);
+          fGrad.addColorStop(0, `rgba(255, 248, 175, ${0.9 * fireIntensity})`);
+          fGrad.addColorStop(0.35, `rgba(255, 165, 38, ${0.82 * fireIntensity})`);
+          fGrad.addColorStop(0.75, `rgba(239, 68, 68, ${0.65 * fireIntensity})`);
+          fGrad.addColorStop(1, 'rgba(185, 28, 28, 0)');
+          ctx.fillStyle = fGrad;
+
+          ctx.beginPath();
+          ctx.moveTo(hx - fw, hy + 2);
+          ctx.quadraticCurveTo(hx - fw * 0.45, hy - fh * 0.55, hx + wobble, hy - fh);
+          ctx.quadraticCurveTo(hx + fw * 0.45, hy - fh * 0.55, hx + fw, hy + 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawBirthdayMessage(x, y, progress, timeSec, fireGlow = 0, align = 'center') {
+      const fullText = 'З ДНЕМ НАРОДЖЕННЯМ ЗАЙЧЕНЯ МОЄ';
+      const visibleCount = Math.floor(fullText.length * clamp(progress));
+      const text = fullText.slice(0, visibleCount);
+      if (!text) return;
+
+      const fontSize = Math.max(15, Math.min(24, width * 0.036));
+      ctx.save();
+      ctx.font = `700 ${fontSize}px "Inter", sans-serif`;
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+
+      const shift = (timeSec * 85) % 240;
+      const grad = ctx.createLinearGradient(x - 160 + shift, y, x + 160 + shift, y);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.45, fireGlow > 0.2 ? '#fde68a' : '#fecdd3');
+      grad.addColorStop(1, '#ffffff');
+      ctx.fillStyle = grad;
+
+      if (fireGlow > 0.01) {
+        ctx.shadowColor = `rgba(255, 165, 65, ${0.65 * fireGlow})`;
+        ctx.shadowBlur = 16;
+      }
+
+      ctx.fillText(text, x, y);
+      ctx.restore();
+    }
+
+    function updateAndDrawMeltWater(dt, centerX) {
+      for (let i = meltDrops.length - 1; i >= 0; i--) {
+        const d = meltDrops[i];
+        d.vy += 240 * dt;
+        d.y += d.vy * dt;
+
+        ctx.save();
+        ctx.globalAlpha = d.alpha;
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y, d.r * 0.7, d.r * 1.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        if (d.y >= height - 6) {
+          waterPuddle.level = Math.min(1, waterPuddle.level + 0.04);
+          waterPuddle.ripples.push({ x: d.x, r: 2, alpha: 0.6 });
+          meltDrops.splice(i, 1);
+        }
+      }
+
+      // Дуже вузька акуратна калюжка під серцем
+      if (waterPuddle.level > 0.01) {
+        const pw = 28 + waterPuddle.level * 26;
+        const ph = 3.5 + waterPuddle.level * 2.5;
+        ctx.save();
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(centerX, height - 4, pw, ph, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let i = waterPuddle.ripples.length - 1; i >= 0; i--) {
+          const rp = waterPuddle.ripples[i];
+          rp.r += dt * 22;
+          rp.alpha -= dt * 0.9;
+          if (rp.alpha <= 0) {
+            waterPuddle.ripples.splice(i, 1);
+            continue;
+          }
+          ctx.strokeStyle = `rgba(186, 230, 253, ${rp.alpha})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.ellipse(Math.max(centerX - pw * 0.7, Math.min(centerX + pw * 0.7, rp.x)), height - 4, rp.r, rp.r * 0.28, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    function spawnFirework(fromLeft) {
+      const startX = fromLeft ? width * (0.06 + Math.random() * 0.14) : width * (0.8 + Math.random() * 0.14);
+      const startY = height - 8;
+      const targetX = fromLeft ? width * (0.18 + Math.random() * 0.24) : width * (0.58 + Math.random() * 0.24);
+      const targetY = height * (0.14 + Math.random() * 0.28);
+      const hue = Math.floor(Math.random() * 360);
+      fireworks.push({
+        x: startX,
+        y: startY,
+        startX,
+        startY,
+        targetX,
+        targetY,
+        progress: 0,
+        duration: 1.05 + Math.random() * 0.45,
+        hue,
+        trail: []
+      });
+    }
+
+    function spawnBigBurgundyFirework() {
+      const startX = width * 0.5;
+      const startY = height - 6;
+      const targetX = width * 0.5;
+      const targetY = height * 0.18;
+      bigFirework = {
+        x: startX,
+        y: startY,
+        startX,
+        startY,
+        targetX,
+        targetY,
+        progress: 0,
+        duration: 1.65,
+        trail: [],
+        exploded: false
+      };
+    }
+
+    function updateAndDrawFireworks(dt) {
+      if (fireworksLaunched < 6) {
+        nextFireworkTimer -= dt;
+        if (nextFireworkTimer <= 0) {
+          const fromLeft = fireworksLaunched % 2 === 0;
+          spawnFirework(fromLeft);
+          fireworksLaunched++;
+          nextFireworkTimer = 0.85 + Math.random() * 0.8;
+        }
+      } else if (!bigFireworkLaunched && state.phase === 'heart_fire_final') {
+        nextFireworkTimer -= dt;
+        if (nextFireworkTimer <= 0) {
+          bigFireworkLaunched = true;
+          spawnBigBurgundyFirework();
+        }
+      }
+
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        const fw = fireworks[i];
+        fw.progress += dt / fw.duration;
+        const p = Math.min(1, fw.progress);
+        const ease = 1 - Math.pow(1 - p, 2);
+        const prevX = fw.x;
+        const prevY = fw.y;
+        fw.x = mix(fw.startX, fw.targetX, p) + Math.sin(p * Math.PI * 2) * 8;
+        fw.y = mix(fw.startY, fw.targetY, ease);
+
+        fw.trail.push({ x1: prevX, y1: prevY, x2: fw.x, y2: fw.y, alpha: 0.72 });
+        for (let t = fw.trail.length - 1; t >= 0; t--) {
+          const seg = fw.trail[t];
+          seg.alpha -= dt * 3.4;
+          if (seg.alpha <= 0) {
+            fw.trail.splice(t, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.strokeStyle = `hsla(${fw.hue}, 95%, 74%, ${seg.alpha})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (fw.progress >= 1) {
+          smallShockwaves.push({ x: fw.x, y: fw.y, r: 10, alpha: 0.9 });
+          const count = 28 + Math.floor(Math.random() * 20);
+          for (let k = 0; k < count; k++) {
+            const angle = (Math.PI * 2 * k) / count + (Math.random() - 0.5) * 0.25;
+            const speed = 55 + Math.random() * 115;
+            fireworkParticles.push({
+              x: fw.x,
+              y: fw.y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              hue: (fw.hue + (Math.random() - 0.5) * 28 + 360) % 360,
+              life: 0,
+              maxLife: 1.35 + Math.random() * 0.65,
+              r: 1.6 + Math.random() * 1.6
+            });
+          }
+          fireworks.splice(i, 1);
+        }
+      }
+
+      for (let i = fireworkParticles.length - 1; i >= 0; i--) {
+        const pt = fireworkParticles[i];
+        pt.life += dt;
+        pt.vx *= Math.pow(0.32, dt);
+        pt.vy = pt.vy * Math.pow(0.38, dt) + 52 * dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        const a = Math.max(0, 1 - pt.life / pt.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = `hsl(${pt.hue}, 96%, 70%)`;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        if (pt.life >= pt.maxLife) fireworkParticles.splice(i, 1);
+      }
+
+      // Оновлення великого бордового салюту
+      if (bigFirework && !bigFirework.exploded) {
+        bigFirework.progress += dt / bigFirework.duration;
+        const p = Math.min(1, bigFirework.progress);
+        const ease = 1 - Math.pow(1 - p, 2);
+        const prevX = bigFirework.x;
+        const prevY = bigFirework.y;
+        bigFirework.x = mix(bigFirework.startX, bigFirework.targetX, p);
+        bigFirework.y = mix(bigFirework.startY, bigFirework.targetY, ease);
+
+        bigFirework.trail.push({ x1: prevX, y1: prevY, x2: bigFirework.x, y2: bigFirework.y, alpha: 0.9 });
+        for (let t = bigFirework.trail.length - 1; t >= 0; t--) {
+          const seg = bigFirework.trail[t];
+          seg.alpha -= dt * 2.8;
+          if (seg.alpha <= 0) {
+            bigFirework.trail.splice(t, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.strokeStyle = `rgba(184, 29, 56, ${seg.alpha})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (bigFirework.progress >= 1) {
+          bigFirework.exploded = true;
+          blastShockwave = { active: true, x: bigFirework.x, y: bigFirework.y, r: 10, alpha: 0.9 };
+          activeHeatZone.active = false;
+
+          // Великий бордовий вибух (багато частинок)
+          const count = 95;
+          for (let k = 0; k < count; k++) {
+            const angle = (Math.PI * 2 * k) / count + (Math.random() - 0.5) * 0.18;
+            const speed = 90 + Math.random() * 230;
+            fireworkParticles.push({
+              x: bigFirework.x,
+              y: bigFirework.y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              hue: 345 + (Math.random() - 0.5) * 18,
+              life: 0,
+              maxLife: 2.2 + Math.random() * 1.1,
+              r: 2.2 + Math.random() * 2.8
+            });
+          }
+
+          state.phase = 'big_blast_scatter';
+          state.elapsed = 0;
+        }
+      }
+
+      // Хвиля від великого вибуху
+      if (blastShockwave.active) {
+        blastShockwave.r += dt * 340;
+        blastShockwave.alpha -= dt * 0.85;
+        if (blastShockwave.alpha <= 0) {
+          blastShockwave.active = false;
+        } else {
+          ctx.save();
+          ctx.strokeStyle = `rgba(184, 29, 56, ${blastShockwave.alpha * 0.7})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(blastShockwave.x, blastShockwave.y, blastShockwave.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Оновлення ударних хвиль від малих феєрверків
+      for (let i = smallShockwaves.length - 1; i >= 0; i--) {
+        const s = smallShockwaves[i];
+        s.r += dt * 190;
+        s.alpha -= dt * 1.4;
+        if (s.alpha <= 0) smallShockwaves.splice(i, 1);
+      }
+    }
+
+    // Малювання тексту "Я ЛЮБЛЮ ТЕБЕ" з дуже плавною появою, переливом, снігом зверху та м'яким Telegram-випаровуванням (без 3D-тіней)
+    function drawLoveTextFinale(dt, tSec) {
+      const text = 'Я ЛЮБЛЮ ТЕБЕ';
+      const fontSize = Math.max(28, Math.min(54, width * 0.088));
+      const cx = width * 0.5;
+      const cy = height * 0.5;
+
+      // Дуже плавна поява з темряви (0 -> 4.0s), утримання (до 10.5s), потім плавне випаровування (після 10.5s протягом 4.0s)
+      const fadeIn = easeInOutCubic(clamp(state.elapsed / 4.0));
+      const dissolveStart = 10.5;
+      const dissolveDuration = 4.0;
+      const dissolving = state.elapsed >= dissolveStart;
+
+      if (dissolving && !loveDissolveTriggered) {
+        loveDissolveTriggered = true;
+        const textW = Math.min(width * 0.88, fontSize * 7.4);
+        for (let i = 0; i < 240; i++) {
+          loveDissolveParticles.push({
+            x: cx + (Math.random() - 0.5) * textW,
+            y: cy + (Math.random() - 0.5) * fontSize * 0.85,
+            vx: (Math.random() - 0.5) * 44,
+            vy: -16 - Math.random() * 54,
+            r: 1.5 + Math.random() * 2.4,
+            life: 0,
+            maxLife: 2.5 + Math.random() * 1.8,
+            color: Math.random() > 0.25 ? '#9f1239' : '#e11d48'
+          });
+        }
+      }
+
+      const dissolveAlpha = dissolving ? Math.max(0, 1 - easeInOutCubic(clamp((state.elapsed - dissolveStart) / dissolveDuration))) : 1;
+      const totalAlpha = fadeIn * dissolveAlpha;
+
+      if (totalAlpha > 0.005) {
+        ctx.save();
+        ctx.globalAlpha = totalAlpha;
+        ctx.font = `700 ${fontSize}px "Inter", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const shift = (tSec * 60) % 240;
+        const grad = ctx.createLinearGradient(cx - 210 + shift, cy, cx + 210 + shift, cy);
+        grad.addColorStop(0, '#6e0d25');
+        grad.addColorStop(0.45, '#b81d38');
+        grad.addColorStop(0.55, '#e11d48');
+        grad.addColorStop(1, '#6e0d25');
+
+        ctx.fillStyle = grad;
+        ctx.fillText(text, cx, cy);
+        ctx.restore();
+
+        // Сніг, що накопичується на верхній грані літер (і здувається вітром)
+        for (let i = loveSnowCaps.length - 1; i >= 0; i--) {
+          const cap = loveSnowCaps[i];
+          let blown = false;
+          for (let g = 0; g < windGusts.length; g++) {
+            const gust = windGusts[g];
+            if (Math.abs(gust.y - cap.y) < gust.bandH + 45 && Math.abs(gust.x - cap.x) < 280) {
+              if (Math.random() < dt * 7.5) {
+                loveSnowCaps.splice(i, 1);
+                btnSnowSliding.push({
+                  x: cap.x,
+                  y: cap.y,
+                  vx: gust.dir * (160 + Math.random() * 200),
+                  vy: -20 - Math.random() * 60,
+                  r: cap.r,
+                  alpha: cap.alpha * totalAlpha,
+                  falling: true,
+                  drag: 1.7
+                });
+                blown = true;
+                break;
+              }
+            }
+          }
+          if (blown) continue;
+
+          ctx.save();
+          ctx.globalAlpha = cap.alpha * totalAlpha;
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(cap.x, cap.y, cap.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Частинки випаровування (як видалення повідомлення в Telegram)
+      for (let i = loveDissolveParticles.length - 1; i >= 0; i--) {
+        const p = loveDissolveParticles[i];
+        p.life += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy -= 9 * dt;
+        const a = Math.max(0, 1 - easeInOutCubic(clamp(p.life / p.maxLife)));
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        if (p.life >= p.maxLife) loveDissolveParticles.splice(i, 1);
+      }
+    }
+
+    // ============================================================
+    // 7. ГОЛОВНИЙ ЦИКЛ АНІМАЦІЇ
+    // ============================================================
+    let lastTime = performance.now();
+
+    function startBloomAnimation() {
+      // Якщо натиснули з початкового екрана — розкидаємо сніг із кнопки та поруч як від вибуху (без самого вибуху)
+      if (state.phase === 'intro') {
+        const rect = btnRectCache || openBtn.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+
+        for (let i = btnSnowParticles.length - 1; i >= 0; i--) {
+          const s = btnSnowParticles[i];
+          const dx = s.x - cx;
+          const dy = s.y - cy;
+          const dist = Math.hypot(dx, dy) || 1;
+          const speed = 190 + Math.random() * 220;
+          btnSnowSliding.push({
+            x: s.x,
+            y: s.y,
+            vx: (dx / dist) * speed + (Math.random() - 0.5) * 90,
+            vy: (dy / dist) * speed - 90 - Math.random() * 110,
+            r: s.r * 1.05,
+            alpha: 0.95,
+            falling: true,
+            drag: 1.6
+          });
+        }
+        btnSnowParticles = [];
+        btnSnowBins = [];
+
+        for (let i = 0; i < snowflakes.length; i++) {
+          const f = snowflakes[i];
+          const dx = f.x - cx;
+          const dy = f.y - cy;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist < 220) {
+            const push = (1 - dist / 220) * 420;
+            f.dvx += (dx / dist) * push;
+            f.dvy += (dy / dist) * push;
+          }
+        }
+      }
+
+      state.phase = 'growing';
+      state.elapsed = 0;
+      dirtParticles = [];
+      meltDrops = [];
+      fireworks = [];
+      fireworkParticles = [];
+      fireworksLaunched = 0;
+      bigFireworkLaunched = false;
+      bigFirework = null;
+      blastShockwave = { active: false, x: 0, y: 0, r: 0, alpha: 0 };
+      smallShockwaves = [];
+      loveSnowCaps = [];
+      loveDissolveParticles = [];
+      loveDissolveTriggered = false;
+      nextFireworkTimer = 0.6;
+      waterPuddle = { level: 0, ripples: [] };
+      activeHeatZone.active = false;
+      introOverlay.classList.add('opacity-0', 'pointer-events-none');
+      outroOverlay.classList.add('opacity-0', 'pointer-events-none');
+    }
+
+    function animate(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      ctx.clearRect(0, 0, width, height);
+      updateAndDrawSnow(dt);
+      updateAndDrawBtnSnow(dt);
+      updateAndDrawDirt(dt);
+
+      const tSec = now / 1000;
+      const rightBurrow = getBurrowPos('right');
+      const leftBurrow = getBurrowPos('left');
+      const rightLeaf = getLeafAnchor('right', 1);
+      const leftLeaf = getLeafAnchor('left', 1);
+      const roseC = getRoseCenter(1);
+
+      if (state.phase === 'growing') {
+        state.elapsed += dt;
+        const stemP = easeOutCubic(state.elapsed / 7.0);
+        const leafRightP = clamp((stemP - 0.25) / 0.35);
+        const leafLeftP = clamp((stemP - 0.44) / 0.35);
+        drawWordStem(stemP, leafRightP, leafLeftP, 0);
+        if (state.elapsed >= 7.0) { state.phase = 'blooming'; state.elapsed = 0; }
+      } else if (state.phase === 'blooming') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 0);
+        drawBurgundyRoseHead(easeOutCubic(state.elapsed / 7.5), tSec, 0);
+        if (state.elapsed >= 7.5) { state.phase = 'holding'; state.elapsed = 0; }
+      } else if (state.phase === 'holding') {
+        state.elapsed += dt;
+        const sway = Math.sin((state.elapsed / 18.0) * Math.PI * 10) * 0.045;
+        withFlowerSway(sway, () => {
+          drawWordStem(1, 1, 1, 0);
+          drawBurgundyRoseHead(1, tSec, 0);
+        });
+        if (state.elapsed >= 18.0) { state.phase = 'star'; state.elapsed = 0; }
+      } else if (state.phase === 'star') {
+        state.elapsed += dt;
+        const rc = getRoseCenter(0);
+        drawWordStem(1, 1, 1, 0);
+        drawBurgundyRoseHead(1, tSec, 0);
+        const flash = state.elapsed < 0.9 ? Math.sin((state.elapsed / 0.9) * Math.PI) : 0;
+        const starAlpha = easeOutCubic((state.elapsed - 0.35) / 1.1);
+        const rayP = easeOutCubic((state.elapsed - 1.2) / 2.6);
+        drawStarAndRays(rayP, starAlpha, rc.x, rc.y, flash);
+        if (state.elapsed >= 4.0) { state.phase = 'straightening'; state.elapsed = 0; }
+      } else if (state.phase === 'straightening') {
+        state.elapsed += dt;
+        const sP = easeInOutCubic(state.elapsed / 4.2);
+        const rc = getRoseCenter(sP);
+        drawWordStem(1, 1, 1, sP);
+        drawBurgundyRoseHead(1, tSec, sP);
+        drawStarAndRays(1, 1, rc.x, rc.y, 0);
+        if (state.elapsed >= 4.2) { state.phase = 'rays_fade'; state.elapsed = 0; }
+      } else if (state.phase === 'rays_fade') {
+        state.elapsed += dt;
+        const rFade = 1 - easeOutCubic(state.elapsed / 2.2);
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawStarAndRays(rFade, 1, roseC.x, roseC.y, 0);
+        if (state.elapsed >= 2.2) { state.phase = 'star_fade'; state.elapsed = 0; }
+      } else if (state.phase === 'star_fade') {
+        state.elapsed += dt;
+        const sFade = 1 - easeOutCubic(state.elapsed / 1.8);
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawStarAndRays(0, sFade, roseC.x, roseC.y, 0);
+        if (state.elapsed >= 1.8) { state.phase = 'carrot_drop'; state.elapsed = 0; }
+      } else if (state.phase === 'carrot_drop') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        const cy = mix(roseC.y - 130, roseC.y - 8, easeOutCubic(state.elapsed / 2.1));
+        drawStylizedCarrot(roseC.x, cy, Math.PI / 2, 1.15);
+        if (state.elapsed >= 2.4) {
+          state.phase = 'burrow_dig';
+          state.elapsed = 0;
+          spawnDirtBurst(rightBurrow.x, rightBurrow.y, 14);
+        }
+      } else if (state.phase === 'burrow_dig') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawStylizedCarrot(roseC.x, roseC.y - 8, Math.PI / 2, 1.15);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, clamp(state.elapsed / 2.0));
+        if (Math.random() < dt * 4) spawnDirtBurst(rightBurrow.x, rightBurrow.y, 2);
+        if (state.elapsed >= 2.4) { state.phase = 'bunny_peek'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny_peek') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawStylizedCarrot(roseC.x, roseC.y - 8, Math.PI / 2, 1.15);
+        // Обрізаємо зайця по рівню нори, щоб його не було видно знизу до того, як він вилізе
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, width, rightBurrow.y + 4);
+        ctx.clip();
+        const peekY = mix(rightBurrow.y + 62, rightBurrow.y + 14, easeOutCubic(state.elapsed / 2.0));
+        drawBunny(rightBurrow.x, peekY, { facing: 1, scale: 1.0, sniff: tSec * 12 });
+        ctx.restore();
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        if (state.elapsed >= 2.9) { state.phase = 'bunny_hop_out'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny_hop_out') {
+        state.elapsed += dt;
+        const p = clamp(state.elapsed / 1.4);
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawStylizedCarrot(roseC.x, roseC.y - 8, Math.PI / 2, 1.15);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        const bx = mix(rightBurrow.x, rightBurrow.x + 62, p);
+        const by = rightBurrow.y - Math.sin(p * Math.PI) * 62;
+        drawBunny(bx, by, { facing: 1, scale: 1.0 });
+        if (state.elapsed >= 1.5) { state.phase = 'bunny_turn_sit'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny_turn_sit') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawStylizedCarrot(roseC.x, roseC.y - 8, Math.PI / 2, 1.15);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        const tilt = mix(0, -0.58, easeOutCubic(state.elapsed / 3.0));
+        drawBunny(rightBurrow.x + 62, rightBurrow.y, { facing: -1, scale: 1.0, headTilt: tilt });
+        if (state.elapsed >= 3.6) { state.phase = 'bunny_hop_right'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny_hop_right') {
+        state.elapsed += dt;
+        const p = clamp(state.elapsed / 1.5);
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawStylizedCarrot(roseC.x, roseC.y - 8, Math.PI / 2, 1.15);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        const bx = mix(rightBurrow.x + 62, rightLeaf.midX, p);
+        const by = mix(rightBurrow.y, rightLeaf.midY, p) - Math.sin(p * Math.PI) * 68;
+        drawBunny(bx, by, { facing: -1, scale: 1.0, blink: p > 0.9 && Math.sin(tSec * 4) > 0.85, tailWag: tSec * 7 });
+        if (state.elapsed >= 3.2) { state.phase = 'bunny_hop_left'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny_hop_left') {
+        state.elapsed += dt;
+        const p = clamp(state.elapsed / 1.5);
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawStylizedCarrot(roseC.x, roseC.y - 8, Math.PI / 2, 1.15);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        const bx = mix(rightLeaf.midX, leftLeaf.midX, p);
+        const by = mix(rightLeaf.midY, leftLeaf.midY, p) - Math.sin(p * Math.PI) * 68;
+        drawBunny(bx, by, { facing: -1, scale: 1.0, blink: p > 0.9 && Math.sin(tSec * 4) > 0.85, sniff: tSec * 9 });
+        if (state.elapsed >= 3.1) { state.phase = 'bunny_charge_rose'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny_charge_rose') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawStylizedCarrot(roseC.x, roseC.y - 8, Math.PI / 2, 1.15);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawBunny(leftLeaf.midX, leftLeaf.midY, { facing: 1, scale: 1.0, crouch: easeOutCubic(state.elapsed / 1.8) });
+        if (state.elapsed >= 2.2) { state.phase = 'bunny_hop_rose'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny_hop_rose') {
+        state.elapsed += dt;
+        const p = clamp(state.elapsed / 1.5);
+        const bounce = p >= 1 ? Math.sin((state.elapsed - 1.5) * 5) * 0.03 * Math.max(0, 1 - (state.elapsed - 1.5) * 0.5) : 0;
+        withFlowerSway(bounce, () => {
+          drawWordStem(1, 1, 1, 1);
+          drawBurgundyRoseHead(1, tSec, 1);
+        });
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        const bx = mix(leftLeaf.midX, roseC.x - 36, p);
+        const by = mix(leftLeaf.midY, roseC.y - 6, p) - Math.sin(p * Math.PI) * 82;
+        const cP = clamp((state.elapsed - 1.2) / 1.4);
+        const cY = mix(roseC.y - 8, roseC.y - 18, cP) - Math.sin(cP * Math.PI) * 50;
+        const cX = mix(roseC.x, roseC.x - 20, cP);
+        const cRot = mix(Math.PI / 2, -Math.PI / 2, cP);
+        drawStylizedCarrot(cX, cY, cRot, 1.15);
+        drawBunny(bx, by, { facing: 1, scale: 1.0, holdPaws: p > 0.85 });
+        if (state.elapsed >= 3.2) { state.phase = 'bunny_eat_carrot'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny_eat_carrot') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        const stars = state.elapsed < 1.9;
+        const bite = clamp((state.elapsed - 1.9) / 3.2);
+        drawBunny(roseC.x - 36, roseC.y - 6, {
+          facing: 1,
+          scale: 1.0,
+          holdPaws: bite < 1,
+          starEyes: stars,
+          earWiggle: tSec * 10
+        });
+        if (bite < 1) drawStylizedCarrot(roseC.x - 20, roseC.y - 18, -Math.PI / 2, 1.15, bite);
+        if (state.elapsed >= 5.3) {
+          state.phase = 'bunny_wave_and_burrow2';
+          state.elapsed = 0;
+          spawnDirtBurst(leftBurrow.x, leftBurrow.y, 14);
+        }
+      } else if (state.phase === 'bunny_wave_and_burrow2') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawDirtMound(leftBurrow.x, leftBurrow.y, clamp(state.elapsed / 2.0));
+        const lookDown = state.elapsed > 1.8;
+        drawBunny(roseC.x - 36, roseC.y - 6, {
+          facing: lookDown ? -1 : 1,
+          scale: 1.0,
+          wave: lookDown ? 0 : tSec,
+          headTilt: lookDown ? 0.35 : 0
+        });
+        if (state.elapsed >= 3.2) { state.phase = 'bunny2_peek'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny2_peek') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawBunny(roseC.x - 36, roseC.y - 6, { facing: -1, scale: 1.0, headTilt: 0.35 });
+        // Обрізаємо білого зайця по рівню лівої нори
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, width, leftBurrow.y + 4);
+        ctx.clip();
+        const peekY = mix(leftBurrow.y + 62, leftBurrow.y + 14, easeOutCubic(state.elapsed / 1.9));
+        drawBunny(leftBurrow.x, peekY, { facing: -1, scale: 1.0, palette: 'white', sniff: tSec * 12 });
+        ctx.restore();
+        drawDirtMound(leftBurrow.x, leftBurrow.y, 1);
+        if (state.elapsed >= 2.8) { state.phase = 'bunny2_hop_out'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny2_hop_out') {
+        state.elapsed += dt;
+        const p = clamp(state.elapsed / 1.4);
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawDirtMound(leftBurrow.x, leftBurrow.y, 1);
+        drawBunny(roseC.x - 36, roseC.y - 6, { facing: -1, scale: 1.0, headTilt: 0.3 });
+        const bx = mix(leftBurrow.x, leftBurrow.x - 58, p);
+        const by = leftBurrow.y - Math.sin(p * Math.PI) * 60;
+        drawBunny(bx, by, { facing: -1, scale: 1.0, palette: 'white' });
+        if (state.elapsed >= 1.6) { state.phase = 'bunny2_turn_look'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny2_turn_look') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawDirtMound(leftBurrow.x, leftBurrow.y, 1);
+        drawBunny(roseC.x - 36, roseC.y - 6, { facing: -1, scale: 1.0, headTilt: 0.28, blink: Math.sin(tSec * 3.5) > 0.9 });
+        const tilt = mix(0, -0.58, easeOutCubic(clamp(state.elapsed / 2.6)));
+        drawBunny(leftBurrow.x - 58, leftBurrow.y, {
+          facing: 1,
+          scale: 1.0,
+          palette: 'white',
+          headTilt: tilt,
+          sniff: tSec * 7,
+          earWiggle: tSec * 6,
+          blink: Math.sin(tSec * 4.2) > 0.88
+        });
+        if (state.elapsed >= 3.2) { state.phase = 'bunny2_hop_right'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny2_hop_right') {
+        state.elapsed += dt;
+        const p = clamp(state.elapsed / 1.5);
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawDirtMound(leftBurrow.x, leftBurrow.y, 1);
+        drawBunny(roseC.x - 36, roseC.y - 6, { facing: 1, scale: 1.0, headTilt: 0.25 });
+        const bx = mix(leftBurrow.x - 58, rightLeaf.midX, p);
+        const by = mix(leftBurrow.y, rightLeaf.midY, p) - Math.sin(p * Math.PI) * 68;
+        drawBunny(bx, by, {
+          facing: p < 0.95 ? 1 : -1,
+          scale: 1.0,
+          palette: 'white',
+          blink: p > 0.9 && Math.sin(tSec * 4) > 0.85,
+          tailWag: p > 0.9 ? tSec * 7 : 0,
+          sniff: p > 0.9 ? tSec * 8 : 0
+        });
+        if (state.elapsed >= 3.0) { state.phase = 'bunny2_hop_left'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny2_hop_left') {
+        state.elapsed += dt;
+        const p = clamp(state.elapsed / 1.5);
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawDirtMound(leftBurrow.x, leftBurrow.y, 1);
+        drawBunny(roseC.x - 36, roseC.y - 6, { facing: -1, scale: 1.0, headTilt: 0.2 });
+        const bx = mix(rightLeaf.midX, leftLeaf.midX, p);
+        const by = mix(rightLeaf.midY, leftLeaf.midY, p) - Math.sin(p * Math.PI) * 68;
+        drawBunny(bx, by, {
+          facing: -1,
+          scale: 1.0,
+          palette: 'white',
+          blink: p > 0.9 && Math.sin(tSec * 4.2) > 0.85,
+          sniff: p > 0.9 ? tSec * 9 : 0,
+          earWiggle: p > 0.9 ? tSec * 7 : 0
+        });
+        if (state.elapsed >= 2.9) { state.phase = 'bunny2_charge_rose'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny2_charge_rose') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawDirtMound(leftBurrow.x, leftBurrow.y, 1);
+        drawBunny(roseC.x - 36, roseC.y - 6, { facing: -1, scale: 1.0, headTilt: 0.15 });
+        drawBunny(leftLeaf.midX, leftLeaf.midY, {
+          facing: 1,
+          scale: 1.0,
+          palette: 'white',
+          crouch: easeOutCubic(clamp(state.elapsed / 1.4)),
+          earWiggle: tSec * 6
+        });
+        if (state.elapsed >= 1.8) { state.phase = 'bunny2_hop_rose'; state.elapsed = 0; }
+      } else if (state.phase === 'bunny2_hop_rose') {
+        state.elapsed += dt;
+        const p = clamp(state.elapsed / 1.5);
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawDirtMound(leftBurrow.x, leftBurrow.y, 1);
+        drawBunny(roseC.x - 36, roseC.y - 6, { facing: 1, scale: 1.0 });
+        const bx = mix(leftLeaf.midX, roseC.x + 36, p);
+        const by = mix(leftLeaf.midY, roseC.y - 6, p) - Math.sin(p * Math.PI) * 78;
+        drawBunny(bx, by, { facing: -1, scale: 1.0, palette: 'white' });
+        if (state.elapsed >= 2.2) { state.phase = 'love_hearts'; state.elapsed = 0; }
+      } else if (state.phase === 'love_hearts') {
+        state.elapsed += dt;
+        drawWordStem(1, 1, 1, 1);
+        drawBurgundyRoseHead(1, tSec, 1);
+        drawDirtMound(rightBurrow.x, rightBurrow.y, 1);
+        drawDirtMound(leftBurrow.x, leftBurrow.y, 1);
+        const approach = easeOutCubic(clamp((state.elapsed - 2.0) / 1.8));
+        const heartEyes = state.elapsed < 2.2;
+        drawBunny(mix(roseC.x - 36, roseC.x - 18, approach), roseC.y - 6, { facing: 1, scale: 1.0, heartEyes });
+        drawBunny(mix(roseC.x + 36, roseC.x + 18, approach), roseC.y - 6, { facing: -1, scale: 1.0, palette: 'white', heartEyes });
+        if (state.elapsed > 3.2) {
+          const hp = easeOutCubic((state.elapsed - 3.2) / 1.6);
+          drawHeartShape(roseC.x, roseC.y - 54, 26 * hp, 0.25 * hp, hp, 0, tSec);
+        }
+        if (state.elapsed >= 5.2) { state.phase = 'heart_morph_and_text'; state.elapsed = 0; }
+      } else if (state.phase === 'heart_morph_and_text') {
+        state.elapsed += dt;
+        const fadeScene = 1 - easeOutCubic(clamp(state.elapsed / 2.6));
+        if (fadeScene > 0.01) {
+          drawWordStem(1, 1, 1, 1, fadeScene);
+          drawBurgundyRoseHead(1, tSec, 1, fadeScene);
+          drawDirtMound(rightBurrow.x, rightBurrow.y, 1, fadeScene);
+          drawDirtMound(leftBurrow.x, leftBurrow.y, 1, fadeScene);
+          drawBunny(roseC.x - 18, roseC.y - 6, { facing: 1, scale: 1.0, alpha: fadeScene });
+          drawBunny(roseC.x + 18, roseC.y - 6, { facing: -1, scale: 1.0, palette: 'white', alpha: fadeScene });
+        }
+
+        const moveP = easeInOutCubic(clamp(state.elapsed / 3.2));
+        const hx = mix(roseC.x, width * 0.5, moveP);
+        const hy = mix(roseC.y - 54, height * 0.52, moveP);
+        const hs = mix(26, 52, moveP);
+        drawHeartShape(hx, hy, hs, mix(0.25, 0.95, moveP), 1, 0, tSec);
+
+        const textP = clamp((state.elapsed - 2.2) / 3.8);
+        if (textP > 0) {
+          const moveTextP = easeInOutCubic(clamp((state.elapsed - 6.4) / 2.4));
+          const fontSize = Math.max(15, Math.min(24, width * 0.036));
+          ctx.save();
+          ctx.font = `700 ${fontSize}px "Inter", sans-serif`;
+          const fullW = ctx.measureText('З ДНЕМ НАРОДЖЕННЯМ ЗАЙЧЕНЯ МОЄ').width;
+          ctx.restore();
+          const startCenterX = Math.max(18 + fullW * 0.5, width * 0.08 + fullW * 0.5);
+          const textX = mix(startCenterX, hx, moveTextP);
+          const textY = mix(hy - 114, hy - 118, moveTextP);
+          drawBirthdayMessage(textX, textY, textP, tSec, 0, 'center');
+        }
+
+        if (state.elapsed >= 9.6) { state.phase = 'heart_fire_final'; state.elapsed = 0; }
+      } else if (state.phase === 'heart_fire_final') {
+        state.elapsed += dt;
+        const fireIntensity = easeOutCubic(clamp(state.elapsed / 3.0));
+        const hx = width * 0.5;
+        const hy = height * 0.52;
+
+        activeHeatZone.active = fireIntensity > 0.35;
+        activeHeatZone.x = hx;
+        activeHeatZone.y = hy - 10;
+        activeHeatZone.r = 100 * fireIntensity;
+
+        if (state.elapsed > 2.4) {
+          updateAndDrawFireworks(dt);
+        }
+
+        drawBirthdayMessage(hx, hy - 118, 1, tSec, fireIntensity, 'center');
+        drawHeartShape(hx, hy, 52, 0.95, 1, fireIntensity, tSec);
+        updateAndDrawMeltWater(dt, hx);
+      } else if (state.phase === 'big_blast_scatter') {
+        state.elapsed += dt;
+        const p = easeInOutCubic(clamp(state.elapsed / 3.8));
+        const fade = Math.max(0, 1 - easeInOutCubic(clamp(state.elapsed / 3.8)));
+        const hx = width * 0.5;
+        const hy = height * 0.52;
+
+        updateAndDrawFireworks(dt);
+
+        // Текст і серце плавно випадають за межі екрана (за рамки) і поступово зникають
+        ctx.save();
+        ctx.globalAlpha = fade;
+        drawBirthdayMessage(hx - p * (width * 0.65), hy - 118 - p * (height * 0.45), 1, tSec, fade, 'center');
+        drawHeartShape(hx + p * (width * 0.55), hy + p * (height * 0.72), 52 * (1 - p * 0.25), 0.95, 1, fade, tSec);
+        ctx.restore();
+
+        if (state.elapsed >= 4.0) {
+          state.phase = 'love_text_finale';
+          state.elapsed = 0;
+        }
+      } else if (state.phase === 'love_text_finale') {
+        state.elapsed += dt;
+        updateAndDrawFireworks(dt);
+        drawLoveTextFinale(dt, tSec);
+        if (state.elapsed >= 15.2) {
+          state.phase = 'outro_menu';
+          state.elapsed = 0;
+          outroOverlay.classList.remove('opacity-0', 'pointer-events-none');
+        }
+      } else if (state.phase === 'outro_menu') {
+        state.elapsed += dt;
+        updateAndDrawFireworks(dt);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    resize();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
